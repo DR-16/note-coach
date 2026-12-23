@@ -13,7 +13,7 @@ function clean(items){const out=new Map;for(const x of items){const id=+x.id;if(
  out.set(id,{id,title:String(x.title||'').trim().slice(0,120),content:String(x.content||'').trim().slice(0,4000),fits:String(x.fits||'').trim().slice(0,400),sample:false})}return[...out.values()].sort((a,b)=>a.id-b.id)}
 export async function call(p,b){
  if(p==='state')return{notes:get('notes',[]),log:get('log',[]),extra:'',questions:QUESTIONS};
- if(p==='notes'){const notes=clean(b.notes);put('notes',notes);if(started)await started.then(()=>ask('notes',notes)).catch(()=>{});return{notes}}
+ if(p==='notes'){const notes=clean(b.notes);put('notes',notes);if(hearing)ask('notes',notes).catch(()=>{});/* still loading: ready() reads the saved notes when it is done */return{notes}}
  if(p==='log'){put('log',[...get('log',[]),b.round].slice(-1000));return{}}
  if(!started)throw Error('还没准备好');await started;
  if(p==='transcribe')return{text:await ask('transcribe',b)};

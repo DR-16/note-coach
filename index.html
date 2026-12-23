@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html data-online lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>几号纸条</title><link rel="icon" href="data:,"><meta name="robots" content="noindex">
+<title>几号纸条</title><link rel="icon" href="data:,"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline' blob:;worker-src 'self' blob: https://cdn.jsdelivr.net/npm/@huggingface/;connect-src 'self' https://api.anthropic.com;style-src 'unsafe-inline';img-src data:;form-action 'none';base-uri 'none'">
 <style>
 :root{--bg:#e9edf0;--panel:#fff;--ink:#17212b;--soft:#5a6875;--line:#cdd5dc;--slip:#ffe169;--slip2:#ffd02e;--act:#14507a;--bad:#a8321f;--ok:#1d6b43;
 font:16px/1.5 -apple-system,"PingFang SC","Helvetica Neue",sans-serif;color:var(--ink);background:var(--bg)}
@@ -63,12 +63,16 @@ footer{max-width:860px;margin:auto;padding:0 20px 24px;color:var(--soft);font-si
  <div class="bar" style="margin:10px 0 0"><button class="go" id="import">存进来</button><span id="importMsg" role="status"></span></div></div>
  <div class="card"><label for="extra" style="margin-top:0">其他真实信息（没有合适纸条时，用这些和纸条一起想要点）</label><textarea id="extra" placeholder="比如：为什么想读商科、平时的兴趣、未来想做什么"></textarea>
  <div class="bar" style="margin:10px 0 0"><button id="saveExtra">保存</button><span id="extraMsg" role="status"></span></div></div>
+ <div class="card" id="keyCard" hidden><label for="key" style="margin-top:0">用 Claude 选号（可选，按次付费）</label>
+ <p class="note" style="margin-bottom:8px">题目和全部纸条会发给 Anthropic。key 只存在这个浏览器里，别在公用设备上填。</p>
+ <div class="bar" style="margin:0"><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" style="flex:1;min-width:180px"><select id="model" aria-label="用哪个模型"><option value="best">Opus 5.6</option><option value="cheap">Haiku 5.5（便宜很多）</option></select></div>
+ <div class="bar" style="margin:10px 0 0"><button class="go" id="saveKey">测试并保存</button><button id="dropKey" hidden>删除 key</button><span id="keyMsg" role="status"></span></div></div>
  <div class="bar"><button id="copyAll">复制全部纸条</button><span class="note" style="margin:0" id="copyMsg" role="status"></span></div>
  <div id="list"></div>
 </section>
 <section id="log" hidden><div id="stats"></div><div class="scroll"><table><thead><tr><th>时间</th><th>题目</th><th>建议</th><th>你选的</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </main>
-<footer>练习用。录音不保存也不上传，纸条只存在<span id="where">这台电脑</span>里。正式面试时请关掉。</footer>
+<footer>练习用。录音不保存也不上传，纸条只存在<span id="where">这台电脑</span>里。<span id="sent"></span>正式面试时请关掉。</footer>
 <script>
 const $=s=>document.querySelector(s),el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e},sleep=ms=>new Promise(f=>setTimeout(f,ms));
 let S={notes:[],log:[],questions:[],extra:''},stage=1,used=[],session=[],round=null,seq=0,timer=null,asked=[];
@@ -105,24 +109,24 @@ function start(question,src='typed',t0=performance.now(),t1=t0){
 async function find(my){const q=round.question,n=round.asked=(round.asked||0)+1;
  if(ONLINE)setTimeout(()=>{if(my===seq&&round&&!round.pick&&stage===1)blank('正在整理纸条。刚贴进来的第一次要十几秒，以后就快了。')},2000);
  try{const p=await twice('pick',{question:q,used});if(my!==seq||n<(round.got||0))return;round.got=n;
-  const same=round.pick&&round.pick.id===p.id&&round.pick.fit===p.fit;round.pick=p;
+  const same=round.pick&&round.pick.id===p.id&&round.pick.fit===p.fit;round.pick=p;if(p.warn)status(p.warn,true);
   if(round.shown){if(!same)show(my,p.fit,p.id,p.backup)}else if(stage===1||round.want)reveal(my)}
  catch(e){if(my!==seq||n<round.asked||round.pick)return;status(e.message,true);
   if(stage<3)blank('没找成，先自己看：',...S.notes.map(n=>el('div',{textContent:`${n.id} 号　${n.title}`})))}}
 function reveal(my){if(my!==seq||!round)return;if(!round.pick){round.want=true;blank('正在找');return}if(round.shown)return;round.shown=true;clearTimeout(timer);show(my,round.pick.fit,round.pick.id,round.pick.backup)}
 async function show(my,fit,id,backup){
- round.told=id;const n=nt(id),p=round.pick,ai=fit==='none'||(fit==='bridge'&&id===p.id),line=el('p',{className:'line',textContent:ONLINE?'':'正在想怎么说…'}),body=el('div'),num=el('div',{className:'num'+(n?'':' word')});
- if(n)num.append(String(id),el('small',{textContent:fit==='bridge'&&id===p.id?(ONLINE?'号（不确定）':'号（要转）'):'号'}));else num.textContent='新内容';
+ round.told=id;const n=nt(id),p=round.pick,ai=fit==='none'||(fit==='bridge'&&id===p.id),line=el('p',{className:'line',textContent:ONLINE&&!p.ai?'':'正在想怎么说…'}),body=el('div'),num=el('div',{className:'num'+(n?'':' word')});
+ if(n)num.append(String(id),el('small',{textContent:fit==='bridge'&&id===p.id?(ONLINE&&!p.ai?'号（不确定）':'号（要转）'):'号'}));else num.textContent='新内容';
  body.append(el('h2',{textContent:n?n.title:'没有合适的纸条'}));
  const again=used.includes(id);if(again)body.append(el('p',{className:'err',textContent:'这一场讲过了，换个角度讲'+(nt(backup)&&!used.includes(backup)?'，或者换一张没讲过的':'')}));
  if(n)body.append(el('p',{className:'mine',textContent:n.content}));
- if(ai&&!ONLINE)body.append(el('p',{className:'ai',textContent:fit==='none'?'AI 用你的资料拼的，先核对再用：':'AI 写的过渡句，先核对再用：'}),line);
- if(ai&&ONLINE)body.append(el('p',{className:'ai',textContent:fit==='none'?'线上版不写新内容，用自己的真实信息答，或者看看最接近的一张。':'把握不大，也看看下面两张。'}));
+ if(ai&&(!ONLINE||p.ai))body.append(el('p',{className:'ai',textContent:fit==='none'?'AI 用你的资料拼的，先核对再用：':'AI 写的过渡句，先核对再用：'}),line);
+ if(ai&&ONLINE&&!p.ai)body.append(el('p',{className:'ai',textContent:fit==='none'?'线上版不写新内容，用自己的真实信息答，或者看看最接近的一张。':'把握不大，也看看下面两张。'}));
  const alts=[...new Set([backup,...(p.more||[]),p.id])].filter(x=>x&&x!==id&&nt(x)).slice(0,2);
  if(alts.length)body.append(el('div',{className:'alts'},...alts.map(x=>{const b=el('button',{textContent:`${n?'换成':'看'} ${x} 号　${nt(x).title}`});b.onclick=()=>show(my,'bridge',x,id);return b})));
  if(stage===2&&round.chosen!==null&&id===p.id)body.prepend(el('p',{className:round.chosen===id?'good':'err',textContent:round.chosen===id?'和你选的一样':`你选的是${name(round.chosen)}`}));
  $('#answer').replaceChildren(el('div',{className:'slip'},num,body));
- if(!ai||ONLINE)return;
+ if(!ai||(ONLINE&&!p.ai))return;
  try{const c=await api('cue',{question:round.question,fit,id});if(my!==seq)return;
   if(c.line)line.textContent=c.line;else if(c.points?.length)line.replaceWith(el('ul',{},...c.points.map(t=>el('li',{textContent:`${t.text}（${t.note?t.note+' 号':'其他信息'}）`}))));else line.textContent='你的资料里没有能用的信息。去“纸条”页补一条真实的。'}
  catch{if(my===seq)line.textContent='没写出来，先用号码。'}
@@ -259,9 +263,12 @@ function drawLog(){const r=S.log.filter(x=>x.stage>1),miss={};for(const x of r)i
 setStage(stage);idle();
 if(ONLINE){$('#where').textContent='这个浏览器';$('#extra').closest('.card').hidden=true;
  const l=$('#listen'),say=(what,extra='')=>(p,mb)=>{if(!live&&!round)status(`正在准备${what} ${p}%。第一次要下载约 ${mb} MB，以后不用再下。${extra}`)};
- const load=async()=>{try{await(await engine).ready(say('选号'));if(!round)status(S.notes.length?'准备好了，可以打字或粘贴题目':'');if((await engine).usesMic())await ears()}
+ const load=async()=>{try{await(await engine).ready(say('选号'));if(!round)status(S.notes.length?`准备好了，可以打字或粘贴题目${(await engine).byClaude()?'（用 Claude 选号）':''}`:'');if((await engine).usesMic())await ears()}
   catch(e){const b=el('button',{textContent:'再试'});b.onclick=load;status('没准备好：'+e.message+' ',true);$('#status').append(b)}};
  const ears=async()=>{const e=await engine;if(e.hearing)return;l.disabled=true;try{await e.hearReady(say('听写','打字现在就能用。'));if(!round)status('准备好了'+(e.hearing==='small'?'。这个浏览器用的是小的听写模型，电脑上用 Chrome 听得更准':''))}finally{l.disabled=false}};
+ const keyView=async()=>{const e=await engine,on=e.byClaude(),i=e.keyInfo();$('#keyCard').hidden=false;$('#key').value='';$('#key').placeholder=on?`已保存（结尾 ${i.end}），要换就填新的`:'sk-ant-…';$('#model').value=i.model;$('#dropKey').hidden=!on;$('#sent').textContent=on?'题目和纸条会发给 Anthropic 的 Claude 来选号。':''};
+ $('#saveKey').onclick=async()=>{const m=$('#keyMsg'),b=$('#saveKey');b.disabled=true;m.className='note';m.textContent='正在问 Claude…';try{const r=await(await engine).saveKey($('#key').value,$('#model').value);await keyView();m.className='good';m.textContent=`能用。测试题选了 ${name(r.id)}，用了 ${r.sec} 秒`;load()}catch(e){m.className='err';m.textContent='没保存：'+e.message}finally{b.disabled=false}};
+ $('#dropKey').onclick=async()=>{(await engine).dropKey();await keyView();$('#keyMsg').className='note';$('#keyMsg').textContent='删掉了，改回本机的小模型';load()};keyView();
  l.onclick=async()=>{if(live)return listenOff();try{await ears();listenOn()}catch(e){status('听写没准备好：'+e.message+'。再点一次“开始听”重试',true)}};
  engine.then(e=>e.call('state')).then(d=>{S=d;drawNotes();if(!S.notes.length)$('#answer').firstChild.replaceChildren('这个浏览器里还没有纸条。去“纸条”页贴进来。')}).then(load).catch(()=>status('网页没加载完，刷新一下',true));
 }else fetch('/api/state').then(r=>r.json()).then(d=>{S=d;$('#extra').value=S.extra;drawNotes()}).catch(()=>status('没连上本地服务',true));

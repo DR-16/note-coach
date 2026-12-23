@@ -23,7 +23,7 @@ main{max-width:860px;margin:0 auto;padding:8px 20px 48px}
 .slip.blank{background:none;box-shadow:none;border:2px dashed var(--line);color:var(--soft)}
 .num{font-size:128px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.04em}.num small{font-size:26px;font-weight:600;letter-spacing:0;margin-left:6px}
 .num.word{font-size:46px;letter-spacing:0}
-.slip h2{margin:0;font-size:19px}.mine{white-space:pre-line;font-size:17px;line-height:1.55}.ai{font-size:14px;color:#5b4a00}.slip p{margin:6px 0 0}.line{font-size:19px;font-weight:500}.slip ul{margin:0;padding-left:20px;font-size:19px}
+.slip h2{margin:0;font-size:19px}.mine{white-space:pre-line;font-size:17px;line-height:1.55}.alts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.ai{font-size:14px;color:#5b4a00}.slip p{margin:6px 0 0}.line{font-size:19px;font-weight:500}.slip ul{margin:0;padding-left:20px;font-size:19px}
 .slip button{background:rgba(255,255,255,.55);border-color:rgba(23,33,43,.25)}
 .picks{display:flex;flex-wrap:wrap;gap:8px}.picks button{min-width:54px;font-weight:700;font-size:18px}.picks button[aria-pressed=true]{background:var(--slip2)}
 .meter{width:90px;height:8px;background:var(--line);border-radius:4px;overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--act)}
@@ -103,6 +103,7 @@ function start(question,src='typed',t0=performance.now(),t1=t0){
  if(stage===2)timer=setTimeout(()=>reveal(my),3000);
  find(my)}
 async function find(my){const q=round.question,n=round.asked=(round.asked||0)+1;
+ if(ONLINE)setTimeout(()=>{if(my===seq&&round&&!round.pick&&stage===1)blank('正在整理纸条。刚贴进来的第一次要十几秒，以后就快了。')},2000);
  try{const p=await twice('pick',{question:q,used});if(my!==seq||n<(round.got||0))return;round.got=n;
   const same=round.pick&&round.pick.id===p.id&&round.pick.fit===p.fit;round.pick=p;
   if(round.shown){if(!same)show(my,p.fit,p.id,p.backup)}else if(stage===1||round.want)reveal(my)}
@@ -111,13 +112,14 @@ async function find(my){const q=round.question,n=round.asked=(round.asked||0)+1;
 function reveal(my){if(my!==seq||!round)return;if(!round.pick){round.want=true;blank('正在找');return}if(round.shown)return;round.shown=true;clearTimeout(timer);show(my,round.pick.fit,round.pick.id,round.pick.backup)}
 async function show(my,fit,id,backup){
  round.told=id;const n=nt(id),p=round.pick,ai=fit==='none'||(fit==='bridge'&&id===p.id),line=el('p',{className:'line',textContent:ONLINE?'':'正在想怎么说…'}),body=el('div'),num=el('div',{className:'num'+(n?'':' word')});
- if(n)num.append(String(id),el('small',{textContent:fit==='bridge'?'号（要转）':'号'}));else num.textContent='新内容';
+ if(n)num.append(String(id),el('small',{textContent:fit==='bridge'&&id===p.id?(ONLINE?'号（不确定）':'号（要转）'):'号'}));else num.textContent='新内容';
  body.append(el('h2',{textContent:n?n.title:'没有合适的纸条'}));
  const again=used.includes(id);if(again)body.append(el('p',{className:'err',textContent:'这一场讲过了，换个角度讲'+(nt(backup)&&!used.includes(backup)?'，或者换一张没讲过的':'')}));
  if(n)body.append(el('p',{className:'mine',textContent:n.content}));
  if(ai&&!ONLINE)body.append(el('p',{className:'ai',textContent:fit==='none'?'AI 用你的资料拼的，先核对再用：':'AI 写的过渡句，先核对再用：'}),line);
- if(ai&&ONLINE)body.append(el('p',{className:'ai',textContent:fit==='none'?'线上版不写新内容，用自己的真实信息答，或者看看最接近的一张。':'不太贴题。先说一句怎么联系上，再讲这张。'}));
- if(backup&&nt(backup)){const b=el('button',{textContent:`${n?'换成':'看'} ${backup} 号`});b.onclick=()=>show(my,'bridge',backup,id);body.append(el('p',{},b))}
+ if(ai&&ONLINE)body.append(el('p',{className:'ai',textContent:fit==='none'?'线上版不写新内容，用自己的真实信息答，或者看看最接近的一张。':'把握不大，也看看下面两张。'}));
+ const alts=[...new Set([backup,...(p.more||[]),p.id])].filter(x=>x&&x!==id&&nt(x)).slice(0,2);
+ if(alts.length)body.append(el('div',{className:'alts'},...alts.map(x=>{const b=el('button',{textContent:`${n?'换成':'看'} ${x} 号　${nt(x).title}`});b.onclick=()=>show(my,'bridge',x,id);return b})));
  if(stage===2&&round.chosen!==null&&id===p.id)body.prepend(el('p',{className:round.chosen===id?'good':'err',textContent:round.chosen===id?'和你选的一样':`你选的是${name(round.chosen)}`}));
  $('#answer').replaceChildren(el('div',{className:'slip'},num,body));
  if(!ai||ONLINE)return;
@@ -225,8 +227,8 @@ $('#listen').onclick=()=>live?listenOff():listenOn();
 
 function parse(t){const out=[],bad=[];
  t=t.replace(/[\r\u200b]/g,'');
- /* Also accepts "1交流者": a bare number stuck to its title, but only when it is the next number, so "50块" in the text is not a new note. */
- let want=0;t=t.split('\n').map(l=>{const a=l.match(/^\s*(?:#|No\.?\s*)?(\d{1,3})\s*(?:号|[.、:：)])/i),b=l.match(/^\s*(\d{1,3})(?=[^\d\s.、:：)号\-–\/%])/);if(a)want=+a[1]+1;else if(b&&+b[1]===(want||1)){want=+b[1]+1;return b[1]+'号\n'+l.slice(b[0].length)}return l}).join('\n');
+ /* Also accepts "1交流者" and "16 缺点": a bare number before its title, but only the first line or the next number, so "50块" in the text is not a new note. */
+ let want=0;t=t.split('\n').map(l=>{const a=l.match(/^\s*(?:#|No\.?\s*)?(\d{1,3})\s*(?:号|[.、:：)])/i),b=l.match(/^\s*(\d{1,3}) *(?=[^\d\s.、:：)号\-–\/%])/);if(a)want=+a[1]+1;else if(b&&(!want||+b[1]===want)){want=+b[1]+1;return b[1]+'号\n'+l.slice(b[0].length)}return l}).join('\n');
  const parts=t.split(/^\s*(?:#|No\.?\s*)?(\d{1,3})\s*(?:号(?:纸条)?|[.、:：)])\s*/mi);if(parts[0].trim())bad.push('开头有一段没有编号');
  for(let i=1;i<parts.length;i+=2){const id=+parts[i],b=parts[i+1].trim();const get=(k)=>{const m=b.match(new RegExp('(?:^|\\n)\\s*(?:'+k+')\\s*[:：]\\s*([\\s\\S]*?)(?=\\n\\s*(?:标题|内容|适合[^:：\\n]*|（可选）适合[^:：\\n]*|title|content|fits)\\s*[:：]|$)','i'));return m?m[1].trim():''};
   let title=get('标题|title'),content=get('内容|content'),fits=get('(?:（可选）)?适合[^:：\\n]*|fits');
@@ -256,8 +258,11 @@ function drawLog(){const r=S.log.filter(x=>x.stage>1),miss={};for(const x of r)i
  $('#rows').replaceChildren(...S.log.slice(-200).reverse().map(x=>el('tr',{},el('td',{textContent:new Date(x.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}),el('td',{textContent:x.question}),el('td',{textContent:name(x.suggested)}),el('td',{textContent:x.stage===1?'（直接提示）':x.chosen==null?'没选':`${name(x.chosen)}，${judge(x)}`}))))}
 setStage(stage);idle();
 if(ONLINE){$('#where').textContent='这个浏览器';$('#extra').closest('.card').hidden=true;
- const l=$('#listen'),load=async()=>{l.disabled=true;try{await(await engine).ready((p,mb)=>{if(!live)status(`正在准备听写和选号 ${p}%。第一次要下载约 ${mb} MB，以后不用再下。`)});l.disabled=false;if(!round)status((S.notes.length?'准备好了':'')+((await engine).hearing==='small'?'。这个浏览器用的是小的听写模型，电脑上用 Chrome 听得更准':''))}
+ const l=$('#listen'),say=(what,extra='')=>(p,mb)=>{if(!live&&!round)status(`正在准备${what} ${p}%。第一次要下载约 ${mb} MB，以后不用再下。${extra}`)};
+ const load=async()=>{try{await(await engine).ready(say('选号'));if(!round)status(S.notes.length?'准备好了，可以打字或粘贴题目':'');if((await engine).usesMic())await ears()}
   catch(e){const b=el('button',{textContent:'再试'});b.onclick=load;status('没准备好：'+e.message+' ',true);$('#status').append(b)}};
+ const ears=async()=>{const e=await engine;if(e.hearing)return;l.disabled=true;try{await e.hearReady(say('听写','打字现在就能用。'));if(!round)status('准备好了'+(e.hearing==='small'?'。这个浏览器用的是小的听写模型，电脑上用 Chrome 听得更准':''))}finally{l.disabled=false}};
+ l.onclick=async()=>{if(live)return listenOff();try{await ears();listenOn()}catch(e){status('听写没准备好：'+e.message+'。再点一次“开始听”重试',true)}};
  engine.then(e=>e.call('state')).then(d=>{S=d;drawNotes();if(!S.notes.length)$('#answer').firstChild.replaceChildren('这个浏览器里还没有纸条。去“纸条”页贴进来。')}).then(load).catch(()=>status('网页没加载完，刷新一下',true));
 }else fetch('/api/state').then(r=>r.json()).then(d=>{S=d;$('#extra').value=S.extra;drawNotes()}).catch(()=>status('没连上本地服务',true));
 </script></body></html>

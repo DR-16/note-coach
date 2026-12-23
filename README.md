@@ -4,7 +4,7 @@
 
 - 打开：https://dr-16.github.io/note-coach/
 - 听写和选号都在浏览器里完成，录音和纸条不上传。纸条存在当前浏览器里，这个仓库里没有任何纸条内容。
-- 第一次打开要下载模型：电脑版 Chrome 约 620 MB，Safari 和手机约 120 MB。
+- 第一次打开要下载模型：打字用约 110 MB；用麦克风时再下听写模型，电脑版 Chrome 约 565 MB，Safari 和手机约 60 MB。
 - 练习用，正式面试时请关掉。
 
-用到的模型：Whisper large-v3-turbo、Moonshine base、all-MiniLM-L6-v2、bge-small-en-v1.5，用 Transformers.js 运行。
+用到的模型：Whisper large-v3-turbo、Moonshine base、bge-base-en-v1.5，用 Transformers.js 运行。

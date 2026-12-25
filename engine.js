@@ -35,7 +35,7 @@ export async function call(p,b){
   /* s: best first, id 0 stands for questions no story answers */
   const top=s[0],rest=s.filter(x=>x.id&&x.id!==top.id),next=rest.filter(x=>!used.includes(x.id)).slice(0,2);
   return{fit:!top.id?'none':top.score-s[1].score>=CLEAR?'direct':'bridge',id:top.id,backup:next[0]?.id||0,more:next.slice(1).map(x=>x.id),told:used.includes(top.id),score:top.score,warn}}
- if(p==='cue'){const r=said.get(b.question);return b.fit==='none'?{points:r?.say||[]}:{line:r?.id===b.id&&r.say[0]?.text||''}}
+ if(p==='cue'){const r=said.get(b.question);return b.fit==='none'?{script:r?.script||'',from:r?.from||[]}:{line:r?.id===b.id&&r.line||''}}
  return{}}
 /* Closer than this to the runner-up: the page says it is not sure and points to the alternatives. */
 const CLEAR=.7;

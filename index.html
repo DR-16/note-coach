@@ -18,7 +18,8 @@ main{max-width:860px;margin:0 auto;padding:8px 20px 48px}
 .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
 .seg button{border:0;border-radius:0}.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
 .note{color:var(--soft);font-size:14px;margin:0 0 14px}.warn{background:#fff;border-left:4px solid var(--slip2);padding:10px 14px;margin:0 0 16px;font-size:14px}
-.q{font-size:24px;line-height:1.35;font-weight:600;min-height:66px;margin:18px 0 4px;text-wrap:balance;overflow-wrap:anywhere}.q.empty{color:var(--soft);font-weight:400}
+.q{font-size:24px;line-height:1.35;font-weight:600;min-height:32px;margin:18px 0 4px;text-wrap:balance;overflow-wrap:anywhere}.q.empty{color:var(--soft);font-weight:400}
+.tr{font-size:18px;color:var(--soft);margin:0;overflow-wrap:anywhere}
 .slip{background:var(--slip);border-radius:2px;padding:20px 24px;box-shadow:0 8px 18px -10px rgba(23,33,43,.45);display:grid;grid-template-columns:auto 1fr;gap:6px 26px;align-items:center;min-height:190px}
 .slip.blank{background:none;box-shadow:none;border:2px dashed var(--line);color:var(--soft)}
 .num{font-size:128px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.04em}.num small{font-size:26px;font-weight:600;letter-spacing:0;margin-left:6px}
@@ -50,6 +51,7 @@ footer{max-width:860px;margin:auto;padding:0 20px 24px;color:var(--soft);font-si
  <div class="mic" id="mic" hidden><span class="meter"><i></i></span><span class="st"></span></div>
  <p class="note" id="status" role="status"></p>
  <div class="q empty" id="q">题目会出现在这里</div>
+ <p class="tr" id="tr" lang="zh-CN" hidden></p>
  <div id="chooser" hidden><p class="note" style="margin-bottom:8px">你觉得用几号？</p><div class="picks" id="picks"></div></div>
  <div style="margin-top:16px" id="answer" aria-live="polite"></div>
  <p class="warn" id="offer" style="margin:16px 0 0" role="status" hidden></p>
@@ -93,14 +95,14 @@ $('#stage').onclick=e=>{if(e.target.dataset.s&&!round)setStage(+e.target.dataset
 $('#nav').onclick=e=>{const v=e.target.dataset.v;if(!v)return;if(v!=='run')listenOff();for(const b of $('#nav').children)b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');for(const i of['run','notes','log'])$('#'+i).hidden=i!==v;if(v==='log')drawLog()};
 
 function blank(...t){$('#answer').replaceChildren(el('div',{className:'slip blank'},el('div',{},...t)))}
-function idle(){round=null;seq++;clearTimeout(timer);clearOffer();$('#q').textContent='题目会出现在这里';$('#q').className='q empty';$('#chooser').hidden=true;$('#next').hidden=true;blank('等题目')}
+function idle(){$('#tr').hidden=true;round=null;seq++;clearTimeout(timer);clearOffer();$('#q').textContent='题目会出现在这里';$('#q').className='q empty';$('#chooser').hidden=true;$('#next').hidden=true;blank('等题目')}
 
 /* src: typed or mic. t0 and t1: when the sentence was spoken. */
 function start(question,src='typed',t0=performance.now(),t1=t0){
  question=question.trim();if(!question)return;
  const my=++seq;clearTimeout(timer);clearOffer();lastHeard=t1;
  round={question,stage,src,t0,t1,chosen:null,shown:false,pick:null,time:new Date().toISOString()};
- $('#q').textContent=question;$('#q').className='q';$('#next').hidden=false;status('');
+ $('#tr').hidden=true;$('#q').textContent=question;$('#q').className='q';$('#next').hidden=false;status('');
  const choose=stage>1;$('#chooser').hidden=!choose;
  if(choose){$('#picks').replaceChildren(...[...S.notes.map(n=>n.id),0].map(id=>{const b=el('button',{textContent:id||'都不合适'});b.setAttribute('aria-pressed',false);b.onclick=()=>{if(!round||(round.shown&&stage===2))return;round.chosen=id;for(const x of $('#picks').children)x.setAttribute('aria-pressed',x===b);if(stage===2)reveal(my)};return b}))}
  blank(stage===3?'这一场不提示':stage===2?'先自己选':'正在找');
@@ -109,7 +111,7 @@ function start(question,src='typed',t0=performance.now(),t1=t0){
 async function find(my){const q=round.question,n=round.asked=(round.asked||0)+1;
  if(ONLINE)setTimeout(()=>{if(my===seq&&round&&!round.pick&&stage===1)blank('正在整理纸条。刚贴进来的第一次要十几秒，以后就快了。')},2000);
  try{const p=await twice('pick',{question:q,used});if(my!==seq||n<(round.got||0))return;round.got=n;
-  const same=round.pick&&round.pick.id===p.id&&round.pick.fit===p.fit;round.pick=p;if(p.warn)status(p.warn,true);
+  const same=round.pick&&round.pick.id===p.id&&round.pick.fit===p.fit;round.pick=p;$('#tr').textContent=p.translation||'';$('#tr').hidden=!p.translation;if(p.warn)status(p.warn,true);
   if(round.shown){if(!same)show(my,p.fit,p.id,p.backup)}else if(stage===1||round.want)reveal(my)}
  catch(e){if(my!==seq||n<round.asked||round.pick)return;status(e.message,true);
   if(stage<3)blank('没找成，先自己看：',...S.notes.map(n=>el('div',{textContent:`${n.id} 号　${n.title}`})))}}
@@ -119,16 +121,17 @@ async function show(my,fit,id,backup){
  if(n)num.append(String(id),el('small',{textContent:fit==='bridge'&&id===p.id?(ONLINE&&!p.ai?'号（不确定）':'号（要转）'):'号'}));else num.textContent='新内容';
  body.append(el('h2',{textContent:n?n.title:'没有合适的纸条'}));
  const again=used.includes(id);if(again)body.append(el('p',{className:'err',textContent:'这一场讲过了，换个角度讲'+(nt(backup)&&!used.includes(backup)?'，或者换一张没讲过的':'')}));
- if(n)body.append(el('p',{className:'mine',textContent:n.content}));
- if(ai&&(!ONLINE||p.ai))body.append(el('p',{className:'ai',textContent:fit==='none'?'AI 用你的资料拼的，先核对再用：':'AI 写的过渡句，先核对再用：'}),line);
- if(ai&&ONLINE&&!p.ai)body.append(el('p',{className:'ai',textContent:fit==='none'?'线上版不写新内容，用自己的真实信息答，或者看看最接近的一张。':'把握不大，也看看下面两张。'}));
+ const mine=n?[el('p',{className:'mine',textContent:n.content})]:[],PLAN='先说你的看法 → 一个原因 → 一个真实的例子 → 回到题目';
+ if(ai&&(!ONLINE||p.ai))body.append(el('p',{className:'ai',textContent:fit==='none'?'照这几点说（AI 写的，先核对）：':'先说这句圆过去（AI 写的，先核对）：'}),line,...(n?[el('p',{className:'ai',textContent:'再讲这张：'})]:[]));
+ if(ai&&ONLINE&&!p.ai)body.append(el('p',{className:'ai',textContent:fit==='none'?PLAN:'把握不大，也看看下面两张。'}));
+ body.append(...mine);
  const alts=[...new Set([backup,...(p.more||[]),p.id])].filter(x=>x&&x!==id&&nt(x)).slice(0,2);
  if(alts.length)body.append(el('div',{className:'alts'},...alts.map(x=>{const b=el('button',{textContent:`${n?'换成':'看'} ${x} 号　${nt(x).title}`});b.onclick=()=>show(my,'bridge',x,id);return b})));
  if(stage===2&&round.chosen!==null&&id===p.id)body.prepend(el('p',{className:round.chosen===id?'good':'err',textContent:round.chosen===id?'和你选的一样':`你选的是${name(round.chosen)}`}));
  $('#answer').replaceChildren(el('div',{className:'slip'},num,body));
  if(!ai||(ONLINE&&!p.ai))return;
  try{const c=await api('cue',{question:round.question,fit,id});if(my!==seq)return;
-  if(c.line)line.textContent=c.line;else if(c.points?.length)line.replaceWith(el('ul',{},...c.points.map(t=>el('li',{textContent:`${t.text}（${t.note?t.note+' 号':'其他信息'}）`}))));else line.textContent='你的资料里没有能用的信息。去“纸条”页补一条真实的。'}
+  if(c.line)line.textContent=c.line;else if(c.points?.length)line.replaceWith(el('ul',{},...c.points.map(t=>el('li',{textContent:t.text+(t.note?`（${t.note} 号）`:'')}))));else line.textContent=fit==='none'?PLAN:'先用几个字回答题目，再说 “A good example is…”'}
  catch{if(my===seq)line.textContent='没写出来，先用号码。'}
 }
 async function finish(take){
